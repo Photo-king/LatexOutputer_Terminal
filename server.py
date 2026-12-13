@@ -67,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(source, str) or not source.startswith('<!-- studyview:quiz -->\n'):
                 raise ValueError
             keys = QUESTION.findall(source)
-            if not keys or not isinstance(answers, dict) or len(set(keys)) != len(keys) or set(keys) != set(answers):
+            if not isinstance(answers, dict) or not answers or len(set(keys)) != len(keys) or not answers.keys() <= set(keys):
                 raise ValueError
             if any(not isinstance(a, str) or not a.strip() for a in answers.values()):
                 raise ValueError

@@ -53,7 +53,14 @@ function display(data) {
       field.name = id;
       field.required = true;
       field.value = localStorage.getItem(key) || '';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '提交 ' + id;
+      const feedback = document.createElement('span');
+      feedback.setAttribute('role', 'status');
+      button.onclick = () => submitAnswers([field], button, feedback);
       field.oninput = () => {
+        feedback.textContent = '';
         receipt.textContent = '';
         try { localStorage.setItem(key, field.value); }
         catch { receipt.textContent = '本机草稿空间不足，请在关闭页面前提交。'; }
@@ -61,7 +68,7 @@ function display(data) {
       label.append(field);
       let end = heading;
       while (end.nextElementSibling && end.nextElementSibling.tagName !== 'H2') end = end.nextElementSibling;
-      end.after(label);
+      end.after(label, button, ' ', feedback);
       inputs.push(field);
     }
   }
@@ -78,24 +85,25 @@ follow.onchange = () => {
   if (follow.checked) showLatest();
 };
 
-document.querySelector('#submit').onclick = async (event) => {
-  const button = event.currentTarget;
+document.querySelector('#submit').onclick = event => submitAnswers(inputs, event.currentTarget, receipt);
+
+async function submitAnswers(fields, button, feedback) {
   const submittedVersion = version;
-  const answers = Object.fromEntries(inputs.map(field => [field.name, field.value]));
-  const empty = inputs.find(field => !field.value.trim());
-  if (empty) { empty.focus(); receipt.textContent = '请填完各题再提交。'; return; }
+  const answers = Object.fromEntries(fields.map(field => [field.name, field.value]));
+  const empty = fields.find(field => !field.value.trim());
+  if (empty) { empty.focus(); feedback.textContent = '请先填写 ' + empty.name + '。'; return; }
   button.disabled = true;
   try {
     const result = await fetch('/api/submissions', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({questions: source, answers})});
     if (!result.ok) throw new Error();
     const {receipt: id} = await result.json();
-    if (version === submittedVersion && inputs.every(field => field.value === answers[field.name]))
-      receipt.textContent = '已提交 ' + id.slice(0, 12) + '。回到对话说“判题”即可。';
+    if (version === submittedVersion && fields.every(field => field.value === answers[field.name]))
+      feedback.textContent = '已提交 ' + id.slice(0, 12) + '。回到对话说“判题”即可。';
   } catch {
-    if (version === submittedVersion) receipt.textContent = '提交失败，答案仍在本页，可重试。';
+    if (version === submittedVersion) feedback.textContent = '提交失败，答案仍在本页，可重试。';
   } finally { button.disabled = false; }
-};
+}
 
 async function refresh() {
   try {

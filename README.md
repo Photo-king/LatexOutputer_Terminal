@@ -28,7 +28,7 @@ nohup python3 server.py > /tmp/studyview.log 2>&1 &
 
 练习 Markdown 首行写 `<!-- studyview:quiz -->`，每题以独占一行的 `## Q1. Title` 等二级标题开始，题号唯一。页面在每题末尾显示答题框，按内容版本在当前浏览器保存草稿。普通笔记仍按原方式展示。
 
-点击“提交答案”后，题面和答案一起保存到本机 `~/.local/share/studyview/submissions/<receipt>.json`，相同答卷重试得到相同回执。在对话说“判题”即可让 Codex 读取对应答卷；有多份时可用页面显示的回执前缀指定。
+每个答题框下的“提交 Q1”等按钮可单独交题，其余题可留空。填完整组后也可点击“提交整组答案”。每次提交的题面和所选答案一起保存到本机 `~/.local/share/studyview/submissions/<receipt>.json`，相同答卷重试得到相同回执。在对话说“判题”即可让 Codex 读取对应答卷；有多份时可用页面显示的回执前缀指定。
 
 也可手动编辑 `content.md`，或启动时指定其他文件：
 
