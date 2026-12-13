@@ -7,6 +7,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 import mimetypes
+import os
+import re
+import tempfile
+
+SUBMISSIONS = Path.home() / '.local' / 'share' / 'studyview' / 'submissions'
+QUESTION = re.compile(r'^## (Q[1-9][0-9]*)\. [^\n]+$', re.MULTILINE)
 
 ROOT = Path(__file__).resolve().parent
 
@@ -35,6 +41,58 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path != '/api/submissions':
+            self.send_error(404)
+            return
+        origin = self.headers.get('Origin')
+        allowed = {f'{host}:{self.server.server_port}' for host in ('127.0.0.1', 'localhost')}
+        host = self.headers.get('Host')
+        if host not in allowed or (origin and origin != f'http://{host}'):
+            self.send_error(403)
+            return
+        if self.headers.get_content_type() != 'application/json':
+            self.send_error(415)
+            return
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 1024 * 1024:
+                self.send_error(413)
+                return
+            payload = json.loads(self.rfile.read(size))
+            source, answers = payload['questions'], payload['answers']
+            if not isinstance(source, str) or not source.startswith('<!-- studyview:quiz -->\n'):
+                raise ValueError
+            keys = QUESTION.findall(source)
+            if not keys or not isinstance(answers, dict) or len(set(keys)) != len(keys) or set(keys) != set(answers):
+                raise ValueError
+            if any(not isinstance(a, str) or not a.strip() for a in answers.values()):
+                raise ValueError
+            record = json.dumps({'questions': source, 'answers': answers}, sort_keys=True,
+                                ensure_ascii=False, indent=2).encode()
+        except (KeyError, ValueError, TypeError, RecursionError):
+            self.send_error(400)
+            return
+        receipt = hashlib.sha256(record).hexdigest()
+        try:
+            SUBMISSIONS.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with tempfile.NamedTemporaryFile(dir=SUBMISSIONS, delete=False) as pending:
+                try:
+                    pending.write(record)
+                    pending.close()
+                    os.replace(pending.name, SUBMISSIONS / (receipt + '.json'))
+                finally:
+                    Path(pending.name).unlink(missing_ok=True)
+        except OSError:
+            self.send_error(503)
+            return
+        body = json.dumps({'receipt': receipt}).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
